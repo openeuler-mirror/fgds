@@ -1,22 +1,23 @@
-# FGDS:Fast GPUDirect Storage
+# FGDS: Unified Fast GPUDirect Storage Toolkit
 
 English | [中文](./docs/README_CN.md)
 
-FGDS is an optimized alternative to GDS, featuring higher performance, easier deployment, and better application compatibility. [GDS](https://docs.nvidia.com/gpudirect-storage/) (GPUDirect Storage) is a technology developed by NVIDIA that provides a direct data path between storage devices (like high-speed NVMe SSDs) and GPU memory.
+FGDS aims to deliver a high-performance, unified, and vendor-agnostic GPUDirect Storage (GDS) toolkit for AI workloads, featuring robust cross-kernel support and meticulous performance optimization.
 
-Cloned from [Phoenix](https://github.com/nicexlab/phoenix) at commit [`798208d`](https://github.com/nicexlab/phoenix/tree/798208d720b234954fef433b306a485093350e2a), FGDS has undergone extensive optimizations and bug fixes, and is under active development. Welcome to use it and share your feedback—we will respond promptly, and contributions of any kind are welcome.
+ Welcome to use it and share your feedback—we will respond promptly, and contributions of any kind are welcome.
 
 ## Highlights
 
 - **High Performance**
-    - Eliminating the overhead of phony buffers incurred by traditional GDS, thanks to Phoenix
-    - Based on io_uring, FGDS further significantly boosts disk read and write performance, with read performance improved by up to 115% and write performance by up to 40%
+    - Eliminating the overhead of phony buffers incurred by traditional GDS
 - **Easier Deployment**
     - Eliminating the need to install the MLNX_OFED kernel driver suite
     - Added support for users to explicitly specify a subset of GPUs to use
 - **Better Application Compatibility**
     - Introduced Python API
     - Added the LMCache backend, enabling vLLM to offload KV cache via LMCache using FGDS, which accelerates inference performance
+    - Added the fastsafetensors FGDS backend, which has been merged upstream ([PR #111](https://github.com/foundation-model-stack/fastsafetensors/pull/111)), enabling vLLM and SGLang to load model weights directly from NVMe SSDs to GPU memory
+    - Added the FGDS backend for InstantTensor, which has been merged upstream ([PR #30](https://github.com/scitix/InstantTensor/pull/30)), enabling InstantTensor to load model weights directly from NVMe SSDs to GPU memory
     - Added PyTorch APIs, compatible with the PyTorch GDS API, to improve the performance of reading and writing checkpoints during LLM training
     - Featuring (nearly) POSIX-compliant APIs
 - **Fixes**
@@ -104,6 +105,8 @@ Before the disk bandwidth is saturated, the read/write performance comparison is
 
 ## News
 
+- **2026-11-01** — FGDS backend for InstantTensor has been merged upstream ([PR #30](https://github.com/scitix/InstantTensor/pull/30)), enabling model loading with GPU Direct Storage for InstantTensor.
+- **2026-09-24** — FGDS support for fastsafetensors has been merged upstream ([PR #111](https://github.com/foundation-model-stack/fastsafetensors/pull/111)), enabling zero-copy model loading for vLLM and SGLang
 - **2026-07-28** — Open-sourced to the openEuler community
 - **2026-06-03** — Significantly improved read/write performance with io_uring
 - **2026-04-21** — Fixed a resource leak bug and performed some code optimizations
@@ -113,7 +116,6 @@ Before the disk bandwidth is saturated, the read/write performance comparison is
 - **2026-01-13** — Improved test programs and scripts
 - **2025-12-18** — Added the FGDS backend for LMCache, enabling vLLM to utilize FGDS for KV cache offloading
 - **2025-11-25** — Added FGDS Python API
-- **2025-11-06** — Cloned from [Phoenix](https://github.com/nicexlab/phoenix) at commit [`798208d`](https://github.com/nicexlab/phoenix/tree/798208d720b234954fef433b306a485093350e2a)
 
 ## Copyright & LICENSE
 

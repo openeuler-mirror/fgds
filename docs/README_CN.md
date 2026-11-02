@@ -1,22 +1,23 @@
-# FGDS：Fast GPUDirect Storage
+# FGDS: Unified Fast GPUDirect Storage Toolkit
 
 [English](../README.md) | 中文
 
-FGDS 是对 GDS 的优化替代方案，具备更高性能、更易部署、更好的应用兼容性。[GDS](https://docs.nvidia.com/gpudirect-storage/)（GPUDirect Storage）是 NVIDIA 推出的技术，可在存储设备（如高速 NVMe SSD）与 GPU 显存之间提供直接数据通路。
+FGDS 致力于为AI工作负载提供高性能、统一且厂商中立的 GPUDirect Storage（GDS）工具包，具备稳健的跨内核支持与精细的性能优化。
 
-基于 [Phoenix](https://github.com/nicexlab/phoenix) 的 commit [`798208d`](https://github.com/nicexlab/phoenix/tree/798208d720b234954fef433b306a485093350e2a) 进行修改，FGDS 经过了大量优化与问题修复，目前仍在积极开发中。欢迎使用并反馈——我们会及时响应，也欢迎任何形式的贡献。
+欢迎使用并反馈——我们会及时响应，也欢迎任何形式的贡献。
 
 ## 亮点
 
 - **高性能**
-    - 借助 Phoenix，消除传统 GDS 因 phony buffer 带来的开销
-    - 基于 io_uring，FGDS 进一步大幅提升磁盘读写性能，读性能最高提升 115%，写性能最高提升 40%
+    - 消除传统 GDS 因 phony buffer 带来的开销
 - **更易部署**
     - 无需再安装 MLNX_OFED 内核驱动套件
     - 新增支持用户显式指定使用部分 GPU
 - **更好的应用兼容性**
     - 新增 Python API
     - 新增 LMCache 后端，使 vLLM 可通过 LMCache 使用 FGDS 卸载 KV cache，从而加速推理性能
+    - 新增 fastsafetensors 的 FGDS 后端，已合入上游（[PR #111](https://github.com/foundation-model-stack/fastsafetensors/pull/111)），可使 vLLM 和 SGLang 直接从 NVMe SSD 加载模型权重到 GPU 内存
+    - 新增 InstantTensor 的 FGDS 后端，已合入上游（[PR #30](https://github.com/scitix/InstantTensor/pull/30)），可使 InstantTensor 直接从 NVMe SSD 加载模型权重到 GPU 内存
     - 新增 PyTorch API，兼容 PyTorch GDS API，可提升大模型训练时读写 checkpoint 等场景的性能
     - 提供 (近乎) POSIX 兼容的 API
 - **问题修复**
@@ -104,6 +105,8 @@ close(fd);
 
 ## 新闻
 
+- **2026-11-01** — FGDS 的 InstantTensor 后端已合入上游（[PR #30](https://github.com/scitix/InstantTensor/pull/30)），可为 InstantTensor 提供基于 GPU Direct Storage 的模型加载能力。
+- **2026-09-24** — FGDS 对 fastsafetensors 的支持已合入上游（[PR #111](https://github.com/foundation-model-stack/fastsafetensors/pull/111)），可为 vLLM 和 SGLang 提供零拷贝模型加载能力
 - **2026-07-28** — 正式开源到 openEuler 社区
 - **2026-06-03** — 基于 io_uring 大幅提升读写性能
 - **2026-04-21** — 修复资源泄露问题并进行了一些代码优化
@@ -113,7 +116,6 @@ close(fd);
 - **2026-01-13** — 完善测试程序和相关脚本
 - **2025-12-18** — 新增 FGDS 的 LMCache 后端，使 vLLM 可利用 FGDS 进行 KV cache 卸载
 - **2025-11-25** — 新增 FGDS Python API
-- **2025-11-06** — 基于 [Phoenix](https://github.com/nicexlab/phoenix) 的 commit [`798208d`](https://github.com/nicexlab/phoenix/tree/798208d720b234954fef433b306a485093350e2a) 进行修改
 
 ## Copyright & LICENSE
 
