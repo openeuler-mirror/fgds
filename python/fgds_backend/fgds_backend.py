@@ -290,9 +290,10 @@ class FgdsBackend(AllocatorBackendInterface):
             # HACK(Jiayi): cufile import is buggy on some hardware
             # (e.g., without GPUDirect), so it's temporarily put here.
             # Third Party
+            import fgds
 
             self.cudart = None
-            self.fgds = fgds_backend.fgds
+            self.fgds = fgds
 
             self._fgds_driver = self.fgds.FgdsDriver(self.device_id)
         else:
