@@ -58,10 +58,14 @@ def validate_file_size(path):
 
 def run_bench(rw="read", io_size=4, thread=1, batch_size=16, file_path_=FILE_PATH,
               async_mode=0, xfer_mode=0, device_id=0, length_gb=DEFAULT_LENGTH_GB):
-    length_arg = f"{length_gb}G"
+    command = [
+        micro_exec, "-f", file_path_, "-l", f"{length_gb}G", "-s", f"{io_size}k",
+        "-t", str(thread), "-i", str(batch_size if batch_size > 64 else 1),
+        "-m", rw, "-a", str(async_mode), "-d", str(device_id), "-x", str(xfer_mode),
+    ]
     if batch_size > 64:
-        return f"{micro_exec} -f {file_path_} -l {length_arg} -s {io_size}k -t {thread} -i {batch_size} -m {rw} -a {async_mode} -d {device_id} -x {xfer_mode}"
-    return f"numactl -N 0 {micro_exec} -f {file_path_} -l {length_arg} -s {io_size}k -t {thread} -i 1 -m {rw} -a {async_mode} -d {device_id} -x {xfer_mode}"
+        return command
+    return ["numactl", "-N", "0", *command]
 
 def parse_result(result):
     matches = re.findall(pattern, result)
@@ -85,8 +89,8 @@ def x_thread_y_size_z_batch(config: test_config):
                                         async_mode=config.async_mode, xfer_mode=config.xfer_mode,
                                         device_id=config.device_id, file_path_=FILE_PATH,
                                         length_gb=config.length_gb)
-                    Log.info(f"Run {cmdline}")
-                    result = subprocess.check_output(cmdline, shell=True).decode()
+                    Log.info("Run %s", " ".join(shlex.quote(arg) for arg in cmdline))
+                    result = subprocess.check_output(cmdline).decode()
                     Log.info(result)
                     bandwidth, latency, p95_latency, p99_latency, p999_latency = parse_result(result)
                     f.write(f"{config.device_id}-{config.length_gb}-{thread}-{rw}-{io_size}-{batch_size},{bandwidth},{latency},{p95_latency},{p99_latency},{p999_latency}\n")
