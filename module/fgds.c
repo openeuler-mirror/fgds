@@ -34,11 +34,8 @@
 #include "nvfs-p2p.h"
 #include "nvfs-pci.h"
 
-static DEFINE_IDA(fgds_chr_minor_ida);
 static dev_t fgds_chr_devt;
 static struct class *fgds_chr_class;
-struct device fgds_chr_dev_device;
-struct cdev fgds_chr_dev;
 
 #define FGDS_MINORS 1
 
@@ -101,7 +98,6 @@ int extract_trailing_number(const char str[]) {
 }
 
 static int fgds_devm_memremap(struct fgds_dev *gpu_dev) {
-	int ret = 1;
 	struct dev_pagemap *pgmap;
 
 	gpu_dev->p2p_pgmap = devm_kzalloc(&gpu_dev->dev->dev,  //分配的是内核内存，这里指针的意思是关联了这个gpu，设备驱动卸载时内存会自动释放
@@ -115,9 +111,11 @@ static int fgds_devm_memremap(struct fgds_dev *gpu_dev) {
 	printk("gpu->pgmap->res.start is %#llx, end is %#llx\n", pgmap->range.start,
 			pgmap->range.end);
 	pgmap->nr_range = 1;
-	// pgmap->type = MEMORY_DEVICE_PCI_P2PDMA;
-	// 用MEMORY_DEVICE_PCI_P2PDMA时，跑example和micro.py会异常重启。改成MEMORY_DEVICE_GENERIC能正常跑，经测试验证，对性能的影响理论上不大。
-	// todo:理论上应用MEMORY_DEVICE_PCI_P2PDMA,待排查处理。
+	/*
+	 * 使用 MEMORY_DEVICE_PCI_P2PDMA 时,example/micro.py 会异常重启;
+	 * 改用 MEMORY_DEVICE_GENERIC 后验证可正常运行(对性能的理论影响不大)。
+	 * 理论上仍应使用 MEMORY_DEVICE_PCI_P2PDMA,待后续排查处理。
+	 */
 	pgmap->type = MEMORY_DEVICE_GENERIC;
 
 	// 把GPU的PCIE Bar地址映射到内核的ZONE_DEVICE类型的虚拟内存，让内核可以访问gpu bar地址，并分配page来管理bar地址,达到统一地址管理的效果，例如支持dma和用户空间mmap这块内核虚拟内存。
@@ -179,25 +177,22 @@ static int fgds_devm_memremap(struct fgds_dev *gpu_dev) {
 				return 0;
 			}
 		}
-		// 所有探测均失败，清理并返回错误
+		// 所有探测均失败
 		printk("fgds: devm_memremap_pages failed after all ioremap probes.\n");
-		devm_kfree(&gpu_dev->dev->dev, gpu_dev->p2p_pgmap);
-		gpu_dev->p2p_pgmap = NULL;
-		return -ENOMEM;
 #else
-		// 非x86架构，不进行探测，直接返回错误
+		// 非 x86 架构,不进行探测
 		printk("fgds: devm_memremap_pages failed and not x86 architecture, skipping probe. Not supported.\n");
+#endif
+		/* 探测失败后的公共清理 */
 		devm_kfree(&gpu_dev->dev->dev, gpu_dev->p2p_pgmap);
 		gpu_dev->p2p_pgmap = NULL;
 		return -ENOMEM;
-#endif
 	}
 
 	printk("gpu devm_memremap_pages success, addr is %#lx\n",
 			(uintptr_t)gpu_dev->pci_mem_va);
 	gpu_dev->remap = 1;
-	ret = 0;
-	return ret;
+	return 0;
 }
 
 /**
@@ -229,15 +224,12 @@ static int fgds_ctrl_init(struct fgds_ctrl *dev_ctrl, u32 dev_num) {
 		bus = (gpu_info_table[i] >> 8) & 0xFF;
 		fn = gpu_info_table[i] & 0xFF;
 		dev_ctrl->gpu_dev[i].dev = pci_get_domain_bus_and_slot(0, bus, fn);
-		// printk("gpu%u: pci_get_domain_bus_and_slot success, bus is %x, fn is %x\n", i, bus, fn);
 		if (dev_ctrl->gpu_dev[i].dev == NULL) {
 			printk("gpu%u: pci_get_domain_bus_and_slot failed\n", i);
 			return -1;
 		}
 		for (j = 0; j < PCI_STD_NUM_BARS; j++) {
 			size = pci_resource_len(dev_ctrl->gpu_dev[i].dev, j);
-			// 考虑打日志，输出每个bar区域的size和paddr
-			// printk("gpu%u: bar%d size is 0x%llx, paddr is 0x%llx\n", i, j, size, pci_resource_start(dev_ctrl->gpu_dev[i].dev, j));
 			if (size > dev_ctrl->gpu_dev[i].size){
 				// get the maximum BAR size for each GPU device, which is the size of the GPU memory
 				dev_ctrl->gpu_dev[i].paddr = pci_resource_start(dev_ctrl->gpu_dev[i].dev, j);
@@ -277,7 +269,7 @@ static int fgds_open(struct inode *inode, struct file *filp) {
 
 	if (file_name != NULL) {
 		dev_idx = extract_trailing_number(file_name);
-		printk("fgds_open %s, gpu_idx is %d\n", file_name, dev_idx);
+		pr_debug("fgds_open %s, gpu_idx is %d\n", file_name, dev_idx);
 		if (dev_idx < 0 || dev_idx >= ctrl.dev_num) {
 			ret = -1;
 			goto out;
@@ -291,7 +283,7 @@ static int fgds_open(struct inode *inode, struct file *filp) {
 		filp->private_data = &ctrl.gpu_dev[dev_idx];
 	}
 out:
-	printk("fgds_open %d\n", ret);
+	pr_debug("fgds_open %d\n", ret);
 	return ret;
 }
 
@@ -362,20 +354,14 @@ void fgds_cdev_del(struct cdev *cdev, struct device *cdev_device,
 		dev->p2p_pgmap = NULL;
 	}
 	dev->dev = NULL;
-	//ida_simple_remove(&fgds_chr_minor_ida, dev->idx);
 }
 
 int fgds_cdev_add(struct cdev *cdev, struct device *cdev_device,
                    const struct file_operations *fops, struct module *owner,
                    struct fgds_dev *dev) {
 	int ret;
-	//ret = ida_simple_get(&fgds_chr_minor_ida, 0, MAX_DEV_NUM, GFP_KERNEL);
-	//if (ret < 0)
-	//	return ret;
-	//dev->idx = ret;
 	ret = dev_set_name(cdev_device, "fgds_dev%d", dev->idx);
 	if (ret) {
-		//ida_simple_remove(&fgds_chr_minor_ida, dev->idx);
 		return ret;
 	}
 	cdev_device->devt = MKDEV(MAJOR(fgds_chr_devt), dev->idx);
@@ -384,8 +370,6 @@ int fgds_cdev_add(struct cdev *cdev, struct device *cdev_device,
 	cdev_init(cdev, fops);
 	cdev->owner = owner;
 	ret = cdev_device_add(cdev, cdev_device);
-	//if (ret)
-	//	ida_simple_remove(&fgds_chr_minor_ida, dev->idx);
 	return ret;
 }
 
@@ -441,7 +425,6 @@ static int __init fgds_init(void) {
 	// get nvidia_p2p symbols
 	if (nvfs_nvidia_p2p_init()) {
 		printk("Could not load nvidia_p2p* symbols\n");
-		ret = -EOPNOTSUPP;
 		return -1;
 	}
 
@@ -507,9 +490,8 @@ static void __exit fgds_exit(void) {
 	class_destroy(fgds_chr_class);
 	// unregister the character device region
 	unregister_chrdev_region(fgds_chr_devt, FGDS_MINORS);
-	ida_destroy(&fgds_chr_minor_ida);
 
-	printk("fgds_exit, Good bye!");
+	printk("fgds_exit, Good bye!\n");
 }
 
 module_init(fgds_init);
