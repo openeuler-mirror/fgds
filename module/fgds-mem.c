@@ -17,7 +17,7 @@
 #include "nvfs-p2p.h"
 #include "config-host.h"
 
-static DEFINE_HASHTABLE(fgds_io_mbuffer_hash, FGDS_MAX_SHADOW_ALLOCS_ORDER);
+static DEFINE_HASHTABLE(fgds_io_mbuffer_hash, FGDS_IO_MBUFFER_HASH_BITS);
 static spinlock_t lock ____cacheline_aligned; 
 atomic_t base_index_cnt = ATOMIC_INIT(0);
 
@@ -52,14 +52,11 @@ static void __fgds_release_gpu_memory_core(struct p2p_vmap *map)
         map->pages = NULL;
     }
 
-    if(map!=NULL) {
-        kfree(map);
-    }
+    kfree(map);
 }
 
 void release_gpu_memory(struct p2p_vmap* map)
 {
-    printk("in fgds-mem.c: release_gpu_memory\n");
     if (!map)
         return;
 
@@ -72,7 +69,7 @@ static void force_release_gpu_memory(struct p2p_vmap* map)
     if (!map)
         return;
 
-    printk("in fgds-mem.c: force_release_gpu_memory, Nvidia driver forcefully reclaimed %lu GPU pages\n", map->dev_page_num);
+    pr_debug("Nvidia driver forcefully reclaimed %lu GPU pages\n", map->dev_page_num);
 
     /*
      * NVIDIA 驱动通过 free_callback 回调到这里，通知我们这段 P2P
@@ -87,12 +84,12 @@ fgds_mmap_buffer_t fgds_lookup_mmap_buffer(u64 cpuvaddr, u64 length) {
     struct vm_area_struct *vma;
 
     if (!cpuvaddr) {
-        printk("fgds_lookup_mmap_buffer get cpuvaddr error");
+        printk("fgds_lookup_mmap_buffer get cpuvaddr error\n");
         goto out;
     }
 
     if (cpuvaddr % PAGE_SIZE) {
-        printk("fgds_lookup_mmap_buffer cpuvaddr not aligned");
+        printk("fgds_lookup_mmap_buffer cpuvaddr not aligned\n");
         goto out;
     }
 
@@ -104,13 +101,13 @@ fgds_mmap_buffer_t fgds_lookup_mmap_buffer(u64 cpuvaddr, u64 length) {
     mbuffer = (fgds_mmap_buffer_t)vma->vm_private_data;
     if (mbuffer!= NULL) {
         if (mbuffer->c_vaddr!= cpuvaddr || mbuffer->map_len!= length) {
-            printk("reg region is not same as mmap region");
+            printk("reg region is not same as mmap region\n");
             goto out;
         } else {
             return mbuffer;
         }
     } else {
-        printk("vma found, ·but mbuffer is none!\n");
+        printk("vma found, but mbuffer is none!\n");
         goto out;
     }
 
@@ -179,7 +176,7 @@ int fgds_map_dev_addr_inner(fgds_mmap_buffer_t mbuffer, u64 devaddr, u64 dev_len
     mbuffer->map = kmalloc(sizeof(struct p2p_vmap) + (nr_dev_pages - 1) * sizeof(uint64_t), GFP_KERNEL);
     if (mbuffer->map == NULL)
     {
-        printk("Failed to allocate mapping descriptor\n");
+        printk("Failed to allocate p2p_vmap descriptor\n");
         ret = -ENOMEM;
         goto out;
     }
@@ -198,7 +195,7 @@ int fgds_map_dev_addr_inner(fgds_mmap_buffer_t mbuffer, u64 devaddr, u64 dev_len
     gd = kmalloc(sizeof(struct gpu_region), GFP_KERNEL);
     if (gd == NULL)
     {
-        printk("Failed to allocate mapping descriptor\n");
+        printk("Failed to allocate gpu_region descriptor\n");
         ret = -ENOMEM;
         goto out;
     }
@@ -208,15 +205,7 @@ int fgds_map_dev_addr_inner(fgds_mmap_buffer_t mbuffer, u64 devaddr, u64 dev_len
     // get the physical pages of the GPU memory region, you can use replace it with your own function
     ret = nvfs_nvidia_p2p_get_pages(0, 0, mbuffer->map->gpuvaddr, GPU_PAGE_SIZE * mbuffer->map->dev_page_num, &gd->pages, 
         (void (*)(void*)) force_release_gpu_memory, mbuffer->map);   
-    if (ret) {
-        printk("nvfs_nvidia_p2p_get_pages failed: ret=%d, gpuvaddr=0x%llx, page_num=%u, size=0x%llx\n",
-               ret,
-               (unsigned long long)mbuffer->map->gpuvaddr,
-               mbuffer->map->dev_page_num,
-               (unsigned long long)(GPU_PAGE_SIZE * mbuffer->map->dev_page_num));
-        goto out;
-    }
-
+    
     // save the physical addresses of the GPU memory region
     for(i = 0; i < mbuffer->map->dev_page_num; i++)
     {
@@ -230,18 +219,14 @@ int fgds_map_dev_addr_inner(fgds_mmap_buffer_t mbuffer, u64 devaddr, u64 dev_len
 
     mbuffer->dev_page_addrs = dev_page_addrs;
     host_page_num = mbuffer->host_page_num;
-    if (IS_ERR_OR_NULL(mbuffer->ppages)) {
-        ret = -ENOMEM;
-        goto out;
-    }
-    
+
     // create the mapping between the GPU memory pages and the host memory pages
     for (i = 0; i < nr_dev_pages; i++) {
         pci_bar_off = dev_page_addrs[i] - mbuffer->dev->paddr;
         cpu_vaddr = (uint64_t)(mbuffer->dev->pci_mem_va + pci_bar_off);
 
         // Validate pci_bar_off to prevent out-of-bounds access
-        if (pci_bar_off < 0 || pci_bar_off > (f_dev->size - GPU_PAGE_SIZE)) {
+        if (pci_bar_off > (f_dev->size - GPU_PAGE_SIZE)) {
             printk("Invalid pci_bar_off: 0x%llx, dev_size: 0x%llx\n", pci_bar_off, f_dev->size);
             ret = -EINVAL;
             goto out;
@@ -487,7 +472,6 @@ error:
  *         On failure, a negative error code is returned.
  */
 int fgds_mmap(struct file *filp, struct vm_area_struct *vma) {
-    int ret;
     struct mm_struct *mm = current->mm;
 
     // set the vma flags for the memory mapping
@@ -505,15 +489,8 @@ int fgds_mmap(struct file *filp, struct vm_area_struct *vma) {
     vm_flags |= mm->def_flags;
     vm_flags_set(vma, vm_flags);
 #endif
-    vma->vm_pgoff = 0;
     // set the page protection to non-cached
     vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
 
-    if (vma->vm_pgoff == 0) {
-         // save the vma into the hash table
-        ret = fgds_setup_mmap_buffer(filp, vma);
-        return ret;
-    }
-
-    return -EINVAL;
+    return fgds_setup_mmap_buffer(filp, vma);
 }
