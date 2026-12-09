@@ -3,7 +3,6 @@ import re
 import subprocess
 
 import time
-import shlex
 import json
 
 
@@ -54,9 +53,9 @@ for name, benchmark in benchmark_type.items():
             # subprocess.run("echo 3 | sudo tee /proc/sys/vm/drop_caches", shell=True)
             if os.path.exists(bin_path) and os.path.exists(model_path):
                 print(f"Running cmdline: sudo {bin_path} {model_path} {benchmark} {device_id}")
-                popen = subprocess.Popen(shlex.split(f"sudo {bin_path} {model_path} {benchmark} {device_id}"), stdout=subprocess.PIPE, text=True, env=env)
-                popen.wait()
-                output = popen.stdout.read()
+                output = subprocess.check_output(
+                    ["sudo", bin_path, model_path, benchmark, str(device_id)], text=True, env=env
+                )
                 numbers = re.findall(pattern, output)
                 result[name][model_name] = {
                     "Elapsed time": float(numbers[0]),
