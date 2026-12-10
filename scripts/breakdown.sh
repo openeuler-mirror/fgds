@@ -1,7 +1,12 @@
 #!/bin/bash
+usage() {
+  echo "Usage: $0 <gds|fgds> <data_file>" >&2
+}
+
 if [[ $# -ne 2 ]]; then
-  echo "Error: exactly two arguments are required."
+  echo "Error: exactly two arguments are required." >&2
   usage
+  exit 2
 fi
 
 type="$1"
@@ -10,6 +15,7 @@ file_path="$2"
 if [[ "$type" != "gds" && "$type" != "fgds" ]]; then
   echo "Error: <type> must be 'gds' or 'fgds'." >&2
   usage
+  exit 2
 fi
 
 if [[ "$type" == "gds" ]]; then
