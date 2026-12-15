@@ -204,8 +204,17 @@ int fgds_map_dev_addr_inner(fgds_mmap_buffer_t mbuffer, u64 devaddr, u64 dev_len
 
     // get the physical pages of the GPU memory region, you can use replace it with your own function
     ret = nvfs_nvidia_p2p_get_pages(0, 0, mbuffer->map->gpuvaddr, GPU_PAGE_SIZE * mbuffer->map->dev_page_num, &gd->pages, 
-        (void (*)(void*)) force_release_gpu_memory, mbuffer->map);   
-    
+        (void (*)(void*)) force_release_gpu_memory, mbuffer->map);
+    if (ret) {
+        printk("nvfs_nvidia_p2p_get_pages failed: %d\n", ret);
+        goto out;
+    }
+    if (gd->pages == NULL) {
+        printk("nvfs_nvidia_p2p_get_pages returned an empty page table\n");
+        ret = -EIO;
+        goto out;
+    }
+
     // save the physical addresses of the GPU memory region
     for(i = 0; i < mbuffer->map->dev_page_num; i++)
     {
@@ -248,6 +257,10 @@ int fgds_map_dev_addr_inner(fgds_mmap_buffer_t mbuffer, u64 devaddr, u64 dev_len
     
 out:
     if (gd != NULL) {
+        if (gd->pages != NULL && mbuffer->map != NULL) {
+            nvfs_nvidia_p2p_put_pages(0, 0, mbuffer->map->gpuvaddr, gd->pages);
+            gd->pages = NULL;
+        }
         kfree(gd);
         gd = NULL;
     }
