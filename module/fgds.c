@@ -37,8 +37,6 @@
 static dev_t fgds_chr_devt;
 static struct class *fgds_chr_class;
 
-#define FGDS_MINORS 1
-
 struct fgds_ctrl ctrl;
 
 #define NUM_THREADS 128
@@ -488,8 +486,11 @@ static void __exit fgds_exit(void) {
 	nvfs_nvidia_p2p_exit();
 	// destroy fgds character device class
 	class_destroy(fgds_chr_class);
-	// unregister the character device region
-	unregister_chrdev_region(fgds_chr_devt, FGDS_MINORS);
+	/* 数量必须与 fgds_cdev_init() 中 alloc_chrdev_region(..., ctrl->dev_num) 申请的
+	 * 一致（每个 GPU 一个 minor）。原来这里传固定值 1，多卡机器上卸载后
+	 * minor 1..dev_num-1 与主设备号会残留在 chrdevs 里（/proc/devices 仍显示
+	 * fgds-generic），反复 reload 会持续泄漏主设备号区间。 */
+	unregister_chrdev_region(fgds_chr_devt, ctrl.dev_num);
 
 	printk("fgds_exit, Good bye!\n");
 }

@@ -100,7 +100,7 @@ static void __exit fgds_exit(void) {
     // destroy fgds character device class
 	class_destroy(fgds_chr_class);
     // unregister the character device region
-	unregister_chrdev_region(fgds_chr_devt, FGDS_MINORS);
+	unregister_chrdev_region(fgds_chr_devt, ctrl.dev_num);
 }
 
 /**
