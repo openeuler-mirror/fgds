@@ -485,7 +485,7 @@ int run_fgds(BenchmarkOpts opts){
         latency_vec.insert(latency_vec.end(), threads[i].data.latency_vec.begin(), threads[i].data.latency_vec.end());
     }
     pr_info("Total IO operations: " << total_io_operations);
-    average_io_bandwidth = (((double)total_io_operations * opts.io_size * opts.io_depth)/(MB) ) / (1.0 * prog_time / 1000000000.0);
+    average_io_bandwidth = (((double)total_io_operations * opts.io_size * ((opts.async == 0) ? 1 : opts.io_depth))/(MB) ) / (1.0 * prog_time / 1000000000.0);
     pr_info("Average IO bandwidth: " << average_io_bandwidth << " MB/s");
     if (total_io_operations != 0) {
         average_io_latency = (double)total_io_time / (total_io_operations * 1000.0);
