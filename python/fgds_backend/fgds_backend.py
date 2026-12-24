@@ -136,7 +136,12 @@ def get_fstype(path: str) -> str:
         parts = line.split()
         if len(parts) >= 3:
             _, mount_point, fstype = parts[0], parts[1], parts[2]
-            if path.startswith(mount_point) and len(mount_point) > len(best_match):
+            mount_point = mount_point.rstrip("/") or "/"
+            if mount_point == "/":
+                matched = path.startswith("/")
+            else:
+                matched = path == mount_point or path.startswith(mount_point + "/")
+            if matched and len(mount_point) > len(best_match):
                 best_match = mount_point
                 best_fstype = fstype
 
