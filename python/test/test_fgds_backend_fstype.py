@@ -87,6 +87,10 @@ def _install_stubs():
         def __init__(self, value):
             self.value = value
 
+    class AllocatorBackendInterface:
+        def __init__(self, *args, **kwargs):
+            pass
+
     if "lmcache" not in sys.modules:
         _install_module(
             "lmcache.logging",
@@ -115,7 +119,7 @@ def _install_stubs():
         )
         _install_module(
             "lmcache.v1.storage_backend.abstract_backend",
-            AllocatorBackendInterface=type("AllocatorBackendInterface", (), {}),
+            AllocatorBackendInterface=AllocatorBackendInterface,
         )
 
 
@@ -143,3 +147,58 @@ def test_get_fstype_respects_mount_point_boundary():
         assert module.get_fstype("/data/cache") == "tmpfs"
         assert module.get_fstype("/data2/cache") == "ext4"
         assert module.get_fstype("/database") == "ext4"
+
+
+def test_overlay_fstype_auto_disables_fgds(tmp_path, monkeypatch):
+    module = _load_backend_module()
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    mounts = "\n".join(
+        [
+            "/dev/sda1 / ext4 rw,relatime 0 0",
+            f"overlay {tmp_path} overlay rw,nosuid,nodev 0 0",
+        ]
+    )
+
+    class Config:
+        fgds_path = str(cache_dir)
+        extra_config = {}
+
+        def get_extra_config_value(self, key, default=None):
+            return default
+
+    class DummyFuture:
+        def result(self, timeout=None):
+            return None
+
+    def fake_run_coroutine_threadsafe(coro, loop):
+        coro.close()
+        return DummyFuture()
+
+    class FakeFgdsDriver:
+        def __init__(self, device_id):
+            self.device_id = device_id
+
+    fake_fgds = types.ModuleType("fgds")
+    fake_fgds.FgdsDriver = FakeFgdsDriver
+    monkeypatch.setitem(sys.modules, "fgds", fake_fgds)
+    monkeypatch.setattr(module, "_load_gpu_memcpy", lambda: object())
+    monkeypatch.setattr(
+        module.FgdsBackend,
+        "initialize_allocator",
+        lambda self, config, metadata: types.SimpleNamespace(base_pointer=None),
+    )
+    monkeypatch.setattr(
+        module.asyncio, "run_coroutine_threadsafe", fake_run_coroutine_threadsafe
+    )
+
+    with mock.patch("builtins.open", side_effect=lambda *a, **k: io.StringIO(mounts)):
+        backend = module.FgdsBackend(
+            config=Config(), metadata=object(), loop=object(), dst_device="cuda:0"
+        )
+    try:
+        assert backend.fstype == "overlay"
+        assert backend.use_fgds is False
+    finally:
+        if backend._thread_pool is not None:
+            backend._thread_pool.shutdown(wait=True)
