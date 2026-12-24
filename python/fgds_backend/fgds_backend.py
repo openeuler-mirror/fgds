@@ -501,7 +501,7 @@ class FgdsBackend(AllocatorBackendInterface):
         key: CacheEngineKey,
         filename: str,
         subdir_key: str,
-    ) -> None:
+    ) -> DiskCacheMetadata:
         shape, dtype, size, fmt, extra_metadata = self._read_metadata_info(filename)
         if extra_metadata["lmcache_version"] != str(_METADATA_VERSION):
             raise UnsupportedMetadataVersion("unhandled lmcache metadata")
@@ -527,6 +527,7 @@ class FgdsBackend(AllocatorBackendInterface):
         with self.hot_lock:
             self.metadata_dirs.add(subdir_key)
             self.hot_cache[key] = metadata
+        return metadata
 
     def __str__(self) -> str:
         return self.__class__.__name__
