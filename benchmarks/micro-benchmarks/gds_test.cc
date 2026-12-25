@@ -371,7 +371,7 @@ int run_gds(BenchmarkOpts opts){
     }
     pr_info("Total IO operations: " << total_io_operations);
 
-    average_io_bandwidth = (total_io_operations * opts.io_size * opts.io_depth * 1.0/(MB)) / (prog_time / 1000000000.0);
+    average_io_bandwidth = (total_io_operations * opts.io_size * ((opts.async == 0) ? 1 : opts.io_depth) * 1.0/(MB)) / (prog_time / 1000000000.0);
     pr_info("Average IO bandwidth: " << average_io_bandwidth << " MB/s");
 
 
