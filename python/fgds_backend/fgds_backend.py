@@ -328,7 +328,7 @@ class FgdsBackend(AllocatorBackendInterface):
         self.data_suffix = _DATA_FILE_SUFFIX
         self._thread_pool = None
 
-        if self.fstype in ["tmpfs", "overlayfs"]:
+        if self.fstype in ["tmpfs", "overlay", "overlayfs"]:
             # TODO: we can replace the auto-detection of unsupported fgds
             # file systems by doing a small fgds API test on them. If a
             # read/write test fails, we can fallback to not using fgds APIs.
